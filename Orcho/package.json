@@ -1,0 +1,26 @@
+{
+  "name": "orcho-jira-app",
+  "version": "1.0.0",
+  "description": "Jira app that automatically calls API when tickets are created",
+  "main": "src/index.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "lint": "eslint src/**/*",
+    "deploy": "forge deploy",
+    "install-app": "forge install",
+    "logs": "forge logs"
+  },
+  "devDependencies": {
+    "eslint": "^8.56.0",
+    "eslint-plugin-react-hooks": "^4.6.0"
+  },
+  "dependencies": {
+    "@forge/api": "^6.1.1",
+    "@forge/bridge": "5.9.1",
+    "@forge/react": "11.8.1",
+    "@forge/resolver": "1.7.1",
+    "react": "^18.2.0"
+  }
+}
+

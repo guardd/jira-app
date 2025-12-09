@@ -1,0 +1,58 @@
+app:
+  id: ari:cloud:ecosystem::app/a860bc1c-d864-4660-990a-3bdf58fcb4e4
+  runtime:
+    name: nodejs22.x
+    memoryMB: 256
+    architecture: arm64
+
+modules:
+  # Automatic trigger - runs when issue is created
+  trigger:
+    - key: issue-created-trigger
+      function: on-issue-created
+      events:
+        - avi:jira:created:issue
+      filter:
+        ignoreSelf: true  # Don't trigger on issues created by this app
+
+  # Automation action for manual use in automation rules
+  automation:action:
+    - key: orcho-risk-assessment
+      function: risk-assessment
+      name: Orcho Risk Assessment
+      description: Assesses risk for the issue using Orcho API
+      config:
+        inputs: []
+
+  function:
+    - key: on-issue-created
+      handler: index.run
+    - key: risk-assessment
+      handler: index.automationRiskAssessment
+    - key: panel-resolver
+      handler: index.panelResolver
+
+  jira:issuePanel:
+    - key: orcho-panel
+      resource: main
+      resolver:
+        function: panel-resolver
+      render: native
+      title: Orcho Risk Assessment
+      icon: https://cdn-icons-png.flaticon.com/512/3135/3135715.png
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:me
+    - storage:app
+  external:
+    fetch:
+      backend:
+        - 'https://app.orcho.ai'

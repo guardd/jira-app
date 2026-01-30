@@ -4,6 +4,46 @@ import api, { route, storage } from "@forge/api";
 const ORCHO_API_BASE_URL = 'https://app.orcho.ai/risk'; // Updated to new endpoint
 const ORCHO_API_KEY = 'test_key_orcho_12345';
 
+// TEST MODE: Set to true to use mock responses instead of real API calls
+const USE_MOCK_API = false;
+
+/**
+ * Get mock risk assessment response for testing
+ */
+function getMockRiskAssessment() {
+  return {
+    overall_risk_level: 'medium',
+    overall_score: 0.65,
+    recommendations: [
+      'MONITOR - Medium risk detected',
+      'Review input validation requirements',
+      'Consider additional error handling',
+      'Test edge cases thoroughly'
+    ],
+    scores: {
+      data_sensitivity: 0.7,
+      input_clarity: 0.6,
+      blast_radius: 0.65,
+      complexity: 0.55
+    },
+    computations: {
+      risk_factors: ['input_validation', 'error_handling', 'data_processing'],
+      confidence: 0.85
+    },
+    input_clarity_suggestions: [
+      'Specify which database and table',
+      'Clarify migration strategy',
+      'Add rollback procedures'
+    ],
+    data_sensitivity_evidence: [
+      'user_email field',
+      'existing data migration'
+    ],
+    blast_radius_affected_files: [],
+    timestamp: new Date().toISOString()
+  };
+}
+
 /**
  * Trigger handler: Called automatically when an issue is created
  */
@@ -93,6 +133,35 @@ export async function run(event, context) {
  */
 async function callOrchoRiskAPIPromptOnly(parsedTicket) {
   try {
+    // Use mock response for testing
+    if (USE_MOCK_API) {
+      console.log('🧪 ORCHO: Using MOCK API response (test mode)');
+      console.log('📝 ORCHO: Prompt length:', buildPromptFromTicket(parsedTicket).length);
+      
+      // Simulate network delay (1 second)
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      const mockResult = getMockRiskAssessment();
+      console.log('✅ ORCHO: Mock API response received');
+      
+      // Map mock response to our format
+      return {
+        success: true,
+        overall_risk_level: mockResult.overall_risk_level,
+        overall_score: mockResult.overall_score,
+        probability_of_failure: mockResult.overall_score,
+        consequence_of_failure: estimateConsequence(mockResult.scores),
+        recommendations: mockResult.recommendations,
+        scores: mockResult.scores,
+        computations: mockResult.computations,
+        input_clarity_suggestions: mockResult.input_clarity_suggestions ?? [],
+        data_sensitivity_evidence: mockResult.data_sensitivity_evidence ?? [],
+        blast_radius_affected_files: mockResult.blast_radius_affected_files ?? [],
+        timestamp: mockResult.timestamp
+      };
+    }
+    
+    // Real API call
     const prompt = buildPromptFromTicket(parsedTicket);
     
     console.log('📤 ORCHO: Calling /api/v1/generate-risk (prompt only)');
@@ -135,6 +204,9 @@ async function callOrchoRiskAPIPromptOnly(parsedTicket) {
       recommendations: result.recommendations || [],
       scores: result.scores,
       computations: result.computations,
+      input_clarity_suggestions: result.computations?.input_clarity?.suggestions ?? [],
+      data_sensitivity_evidence: result.computations?.data_sensitivity?.evidence ?? [],
+      blast_radius_affected_files: result.computations?.blast_radius?.affected_files ?? [],
       timestamp: result.timestamp
     };
     
@@ -152,6 +224,41 @@ async function callOrchoRiskAPIPromptOnly(parsedTicket) {
  */
 async function callOrchoRiskAPIWithContext(parsedTicket, codeFileNames) {
   try {
+    // Use mock response for testing
+    if (USE_MOCK_API) {
+      console.log('🧪 ORCHO: Using MOCK API response with context (test mode)');
+      console.log('📝 ORCHO: Prompt length:', buildPromptFromTicket(parsedTicket).length);
+      console.log('📎 ORCHO: Code files:', codeFileNames.join(', '));
+      
+      // Simulate network delay (1 second)
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      const mockResult = getMockRiskAssessment();
+      // Slightly higher scores for context version
+      mockResult.scores.blast_radius = 0.75;
+      mockResult.overall_score = 0.68;
+      
+      console.log('✅ ORCHO: Mock API response with context received');
+      
+      // Map mock response to our format
+      return {
+        success: true,
+        overall_risk_level: mockResult.overall_risk_level,
+        overall_score: mockResult.overall_score,
+        probability_of_failure: mockResult.overall_score,
+        consequence_of_failure: estimateConsequence(mockResult.scores, true),
+        recommendations: mockResult.recommendations,
+        scores: mockResult.scores,
+        computations: mockResult.computations,
+        input_clarity_suggestions: mockResult.input_clarity_suggestions ?? [],
+        data_sensitivity_evidence: mockResult.data_sensitivity_evidence ?? [],
+        blast_radius_affected_files: mockResult.blast_radius_affected_files ?? [],
+        timestamp: mockResult.timestamp,
+        blast_radius: mockResult.scores.blast_radius
+      };
+    }
+    
+    // Real API call
     const prompt = buildPromptFromTicket(parsedTicket);
     
     console.log('📤 ORCHO: Calling /api/v1/generate-risk-with-context');
@@ -202,6 +309,9 @@ async function callOrchoRiskAPIWithContext(parsedTicket, codeFileNames) {
       recommendations: result.recommendations || [],
       scores: result.scores,
       computations: result.computations,
+      input_clarity_suggestions: result.computations?.input_clarity?.suggestions ?? [],
+      data_sensitivity_evidence: result.computations?.data_sensitivity?.evidence ?? [],
+      blast_radius_affected_files: result.computations?.blast_radius?.affected_files ?? [],
       timestamp: result.timestamp,
       blast_radius: result.scores?.blast_radius || 0
     };
@@ -343,8 +453,12 @@ export const panelResolver = async (req) => {
   
   try {
     // Handle function calls from frontend
-    if (req.call && req.call.functionKey) {
-      const { functionKey } = req.call;
+    // Check for function key in various possible locations (Forge wraps the request)
+    const functionKey = req.call?.payload?.call?.functionKey || 
+                       req.call?.payload?.functionKey || 
+                       req.call?.functionKey;
+    
+    if (functionKey && functionKey !== 'panel-resolver') {
       console.log(`🚀 ORCHO: Function call detected: ${functionKey}`);
       
       if (functionKey === 'get-risk-assessment') {
@@ -429,11 +543,30 @@ export const panelResolver = async (req) => {
       }
     }
     
-    // Default response for panel rendering
-    console.log('🚀 ORCHO: Returning default panel response');
+    // Default response for panel rendering - automatically fetch from storage
+    const issueKey = req.context?.extension?.issue?.key;
+    if (issueKey) {
+      console.log(`📊 ORCHO: Panel loading, fetching assessment for ${issueKey}`);
+      const assessment = await storage.get(`risk-assessment-${issueKey}`);
+      
+      if (assessment) {
+        return {
+          success: true,
+          ...assessment
+        };
+      } else {
+        return {
+          success: false,
+          message: 'No risk assessment available yet. Create a new issue to trigger assessment.',
+          issueKey: issueKey
+        };
+      }
+    }
+    
+    console.log('🚀 ORCHO: Returning default panel response (no issue key)');
     return {
-      success: true,
-      message: 'Orcho panel ready'
+      success: false,
+      message: 'No issue key found'
     };
     
   } catch (error) {
